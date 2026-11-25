@@ -221,7 +221,7 @@ check_line(struct stepcompress *sc, struct step_move move)
         || move.interval >= 0x80000000) {
         errorf("stepcompress o=%d i=%lld c=%d a=%d: Invalid sequence"
                , sc->oid, (long long)move.interval, move.count, move.add);
-        return ERROR_RET;
+        return -1;
     }
     uint32_t interval = move.interval, p = 0;
     uint16_t i;
@@ -232,14 +232,14 @@ check_line(struct stepcompress *sc, struct step_move move)
             errorf("stepcompress o=%d i=%d c=%d a=%d: Point %d: %d not in %d:%d"
                    , sc->oid, (int32_t)move.interval, move.count, move.add
                    , i+1, p, point.minp, point.maxp);
-            return ERROR_RET;
+            return -1;
         }
         if (interval >= 0x80000000) {
             errorf("stepcompress o=%d i=%d c=%d a=%d:"
                    " Point %d: interval overflow %d"
                    , sc->oid, (int32_t)move.interval, move.count, move.add
                    , i+1, interval);
-            return ERROR_RET;
+            return -1;
         }
         interval += move.add;
     }
