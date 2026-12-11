@@ -12,7 +12,7 @@
 #include "trapq.h" // move_get_coord
 
 // Allocate a new 'move' object
-struct move *
+static struct move *
 move_alloc(void)
 {
     struct move *m = malloc(sizeof(*m));
@@ -95,7 +95,7 @@ trapq_check_sentinels(struct trapq *tq)
 #define MAX_NULL_MOVE 1.0
 
 // Add a move to the trapezoid velocity queue
-void
+static void
 trapq_add_move(struct trapq *tq, struct move *m)
 {
     struct move *tail_sentinel = list_last_entry(&tq->moves, struct move, node);
