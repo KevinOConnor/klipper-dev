@@ -96,14 +96,16 @@ class PrinterMotionQueuing:
         ss = self._lookup_steppersync(mcu)
         ffi_lib.steppersync_setup_movequeue(ss, serialqueue, move_count)
         mcu_freq = float(mcu.seconds_to_clock(1.))
-        ffi_lib.steppersync_set_time(ss, 0., mcu_freq)
+        ffi_lib.steppersync_set_time(ss, 0., 0, mcu_freq)
     def stats(self, eventtime):
         # Globally calibrate mcu clocks (and step generation clocks)
         sync_time = self.last_step_gen_time
         ffi_main, ffi_lib = chelper.get_ffi()
         for mcu, ss in self.steppersyncs:
             offset, freq = mcu.calibrate_clock(sync_time, eventtime)
-            ffi_lib.steppersync_set_time(ss, offset, freq)
+            conv_clock = max(0, int((sync_time - offset) * freq))
+            conv_time = conv_clock / freq + offset
+            ffi_lib.steppersync_set_time(ss, conv_time, conv_clock, freq)
         # Calculate history expiration
         est_print_time = self.mcu.estimated_print_time(eventtime)
         self.clear_history_time = max(0., est_print_time - MOVE_HISTORY_EXPIRE)

@@ -51,6 +51,8 @@ void message_queue_free(struct list_head *root);
 uint64_t clock_from_clock32(uint64_t last_clock, uint32_t clock32);
 double clock_to_time(struct clock_estimate *ce, uint64_t clock);
 uint64_t clock_from_time(struct clock_estimate *ce, double time);
+uint64_t clock_from_time_offset(struct clock_estimate *ce
+                                , double time, double offset);
 void clock_fill(struct clock_estimate *ce, double conv_time, uint64_t conv_clock
                 , double est_freq);
 

@@ -21,8 +21,8 @@ void stepcompress_history_expire(struct stepcompress *sc, uint64_t end_clock);
 void stepcompress_free(struct stepcompress *sc);
 uint32_t stepcompress_get_oid(struct stepcompress *sc);
 int stepcompress_get_step_dir(struct stepcompress *sc);
-void stepcompress_set_time(struct stepcompress *sc
-                           , double time_offset, double mcu_freq);
+void stepcompress_set_time(struct stepcompress *sc, double conv_time
+                           , uint64_t conv_clock, double mcu_freq);
 int stepcompress_append(struct stepcompress *sc, int sdir
                         , double print_time, double step_time);
 int stepcompress_commit(struct stepcompress *sc);

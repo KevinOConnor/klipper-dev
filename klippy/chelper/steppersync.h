@@ -17,8 +17,8 @@ struct syncemitter *steppersync_alloc_syncemitter(
     struct steppersync *ss, char name[16], int alloc_stepcompress);
 void steppersync_setup_movequeue(struct steppersync *ss, struct serialqueue *sq
                                  , int move_num);
-void steppersync_set_time(struct steppersync *ss, double time_offset
-                          , double mcu_freq);
+void steppersync_set_time(struct steppersync *ss, double conv_time
+                          , uint64_t conv_clock, double mcu_freq);
 
 struct steppersyncmgr *steppersyncmgr_alloc(void);
 void steppersyncmgr_free(struct steppersyncmgr *ssm);

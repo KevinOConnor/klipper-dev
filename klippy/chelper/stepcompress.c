@@ -40,7 +40,7 @@ struct stepcompress {
     struct qstep *queue, *queue_end, *queue_pos, *queue_next;
     // Internal tracking
     uint32_t max_error;
-    double mcu_time_offset, mcu_freq, last_step_print_time;
+    struct clock_estimate ce;
     // Message generation
     uint64_t last_step_clock;
     struct list_head *msg_queue;
@@ -323,22 +323,12 @@ stepcompress_get_step_dir(struct stepcompress *sc)
     return sc->next_step_dir;
 }
 
-// Determine the "print time" of the last_step_clock
-static void
-calc_last_step_print_time(struct stepcompress *sc)
-{
-    double lsc = sc->last_step_clock;
-    sc->last_step_print_time = sc->mcu_time_offset + (lsc - .5) / sc->mcu_freq;
-}
-
 // Set the conversion rate of 'print_time' to mcu clock
 void
 stepcompress_set_time(struct stepcompress *sc
-                      , double time_offset, double mcu_freq)
+                      , double conv_time, uint64_t conv_clock, double mcu_freq)
 {
-    sc->mcu_time_offset = time_offset;
-    sc->mcu_freq = mcu_freq;
-    calc_last_step_print_time(sc);
+    clock_fill(&sc->ce, conv_time, conv_clock, mcu_freq);
 }
 
 // Maximium clock delta between messages in the queue
@@ -397,7 +387,6 @@ queue_flush(struct stepcompress *sc, uint64_t move_clock)
         }
         sc->queue_pos += move.count;
     }
-    calc_last_step_print_time(sc);
     return 0;
 }
 
@@ -407,7 +396,6 @@ stepcompress_flush_far(struct stepcompress *sc, uint64_t abs_step_clock)
 {
     struct step_move move = { abs_step_clock - sc->last_step_clock, 1, 0 };
     add_move(sc, &move);
-    calc_last_step_print_time(sc);
     return 0;
 }
 
@@ -511,14 +499,13 @@ stepcompress_append(struct stepcompress *sc, int sdir
                     , double print_time, double step_time)
 {
     // Calculate step clock
-    double offset = print_time - sc->last_step_print_time;
-    double rel_sc = (step_time + offset) * sc->mcu_freq;
-    uint64_t step_clock = sc->last_step_clock + (uint64_t)rel_sc;
+    uint64_t step_clock = clock_from_time_offset(&sc->ce
+                                                 , print_time, step_time);
     // Flush previous pending step (if any)
     if (sc->next_step_clock) {
         if (unlikely(sdir != sc->next_step_dir)) {
             double diff = (int64_t)(step_clock - sc->next_step_clock);
-            if (diff < SDS_FILTER_TIME * sc->mcu_freq) {
+            if (diff < SDS_FILTER_TIME * sc->ce.est_freq) {
                 // Rollback last step to avoid rapid step+dir+step
                 sc->next_step_clock = 0;
                 sc->next_step_dir = sdir;
@@ -565,7 +552,6 @@ stepcompress_reset(struct stepcompress *sc, uint64_t last_step_clock)
         return ret;
     sc->last_step_clock = last_step_clock;
     sc->sdir = -1;
-    calc_last_step_print_time(sc);
     return 0;
 }
 

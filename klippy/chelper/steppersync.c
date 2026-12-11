@@ -259,14 +259,14 @@ steppersync_setup_movequeue(struct steppersync *ss, struct serialqueue *sq
 
 // Set the conversion rate of 'print_time' to mcu clock
 void __visible
-steppersync_set_time(struct steppersync *ss, double time_offset
-                     , double mcu_freq)
+steppersync_set_time(struct steppersync *ss, double conv_time
+                     , uint64_t conv_clock, double mcu_freq)
 {
-    clock_fill(&ss->ce, time_offset, 0, mcu_freq);
+    clock_fill(&ss->ce, conv_time, conv_clock, mcu_freq);
     struct syncemitter *se;
     list_for_each_entry(se, &ss->se_list, ss_node) {
         if (se->sc)
-            stepcompress_set_time(se->sc, time_offset, mcu_freq);
+            stepcompress_set_time(se->sc, conv_time, conv_clock, mcu_freq);
     }
 }
 
