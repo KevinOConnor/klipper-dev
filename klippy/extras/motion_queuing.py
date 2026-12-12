@@ -35,10 +35,12 @@ class PrinterMotionQueuing:
         self.syncemitter_to_name = {}
         self.steppersyncs = []
         self.steppersyncmgr_gen_steps = ffi_lib.steppersyncmgr_gen_steps
+        self.steppersync_prepare_stepgen = ffi_lib.steppersync_prepare_stepgen
         # History expiration
         self.clear_history_time = 0.
         # Flush notification callbacks
         self.flush_callbacks = []
+        self.register_flush_callback(self._prepare_stepgen)
         # Kinematic step generation scan window time tracking
         self.kin_flush_delay = SDS_CHECK_TIME
         # MCU tracking
@@ -95,17 +97,11 @@ class PrinterMotionQueuing:
         ffi_main, ffi_lib = chelper.get_ffi()
         ss = self._lookup_steppersync(mcu)
         ffi_lib.steppersync_setup_movequeue(ss, serialqueue, move_count)
-        mcu_freq = float(mcu.seconds_to_clock(1.))
-        ffi_lib.steppersync_set_time(ss, 0., 0, mcu_freq)
     def stats(self, eventtime):
         # Globally calibrate mcu clocks (and step generation clocks)
         sync_time = self.last_step_gen_time
-        ffi_main, ffi_lib = chelper.get_ffi()
         for mcu, ss in self.steppersyncs:
-            offset, freq = mcu.calibrate_clock(sync_time, eventtime)
-            conv_clock = max(0, int((sync_time - offset) * freq))
-            conv_time = conv_clock / freq + offset
-            ffi_lib.steppersync_set_time(ss, conv_time, conv_clock, freq)
+            mcu.calibrate_clock(sync_time, eventtime)
         # Calculate history expiration
         est_print_time = self.mcu.estimated_print_time(eventtime)
         self.clear_history_time = max(0., est_print_time - MOVE_HISTORY_EXPIRE)
@@ -141,12 +137,17 @@ class PrinterMotionQueuing:
     # Flush tracking
     def _handle_shutdown(self):
         self.can_pause = False
+    def _prepare_stepgen(self, flush_time, step_gen_time):
+        last_time = self.last_step_gen_time
+        for mcu, ss in self.steppersyncs:
+            ptcc = mcu.print_time_clock_conversion(last_time)
+            self.steppersync_prepare_stepgen(ss, *ptcc)
     def _advance_flush_time(self, want_flush_time, want_step_gen_time=0.):
         flush_time = max(want_flush_time, self.last_flush_time,
                          want_step_gen_time - STEPCOMPRESS_FLUSH_TIME)
         step_gen_time = max(want_step_gen_time, self.last_step_gen_time,
                             flush_time)
-        # Invoke flush callbacks (if any)
+        # Invoke flush callbacks
         with self.reactor.assert_no_pause():
             for cb in self.flush_callbacks:
                 cb(flush_time, step_gen_time)

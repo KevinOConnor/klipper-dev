@@ -1236,14 +1236,15 @@ class MCU:
         return self._clocksync.print_time_to_clock(print_time)
     def clock_to_print_time(self, clock):
         return self._clocksync.clock_to_print_time(clock)
+    def print_time_clock_conversion(self, conv_time):
+        return self._clocksync.print_time_clock_conversion(conv_time)
     def estimated_print_time(self, eventtime):
         return self._clocksync.estimated_print_time(eventtime)
     def clock32_to_clock64(self, clock32):
         return self._clocksync.clock32_to_clock64(clock32)
     def calibrate_clock(self, print_time, eventtime):
-        offset, freq = self._clocksync.calibrate_clock(print_time, eventtime)
+        self._clocksync.calibrate_clock(print_time, eventtime)
         self._conn_helper.check_timeout(eventtime)
-        return offset, freq
     # Statistics wrappers
     def get_status(self, eventtime=None):
         return self._stats_helper.get_status(eventtime)

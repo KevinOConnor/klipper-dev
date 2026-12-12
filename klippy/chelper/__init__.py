@@ -64,7 +64,7 @@ defs_steppersync = """
         , char name[16], int alloc_stepcompress);
     void steppersync_setup_movequeue(struct steppersync *ss
         , struct serialqueue *sq, int move_num);
-    void steppersync_set_time(struct steppersync *ss
+    void steppersync_prepare_stepgen(struct steppersync *ss
         , double conv_time, uint64_t conv_clock, double mcu_freq);
     struct steppersyncmgr *steppersyncmgr_alloc(void);
     void steppersyncmgr_free(struct steppersyncmgr *ssm);

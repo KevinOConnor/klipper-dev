@@ -139,6 +139,11 @@ class ClockSync:
         return int(print_time * self.mcu_freq)
     def clock_to_print_time(self, clock):
         return clock / self.mcu_freq
+    def print_time_clock_conversion(self, conv_time):
+        freq = self.mcu_freq
+        conv_clock = int(conv_time * freq)
+        conv_time = conv_clock / freq
+        return (conv_time, conv_clock, freq)
     # system time conversions
     def get_clock(self, eventtime):
         sample_time, clock, freq = self.clock_est
@@ -171,7 +176,7 @@ class ClockSync:
         sample_time, clock, freq = self.clock_est
         return "freq=%d" % (freq,)
     def calibrate_clock(self, print_time, eventtime):
-        return (0., self.mcu_freq)
+        return
 
 # Clock syncing code for secondary MCUs (whose clocks are sync'ed to a
 # primary MCU)
@@ -199,6 +204,11 @@ class SecondarySync(ClockSync):
     def clock_to_print_time(self, clock):
         adjusted_offset, adjusted_freq = self.clock_adj
         return clock / adjusted_freq + adjusted_offset
+    def print_time_clock_conversion(self, conv_time):
+        adjusted_offset, adjusted_freq = self.clock_adj
+        conv_clock = max(0, int((conv_time - adjusted_offset) * adjusted_freq))
+        conv_time = conv_clock / adjusted_freq + adjusted_offset
+        return (conv_time, conv_clock, adjusted_freq)
     # misc commands
     def dump_debug(self):
         adjusted_offset, adjusted_freq = self.clock_adj
@@ -229,4 +239,3 @@ class SecondarySync(ClockSync):
         # Apply new values
         self.clock_adj = (adjusted_offset, adjusted_freq)
         self.last_sync_time = sync2_print_time
-        return self.clock_adj
