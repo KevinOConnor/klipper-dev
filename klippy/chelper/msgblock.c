@@ -215,10 +215,10 @@ clock_from_time(struct clock_estimate *ce, double time)
 
 // Fill the fields of a 'struct clock_estimate'
 void
-clock_fill(struct clock_estimate *ce, double est_freq, double conv_time
-           , uint64_t conv_clock)
+clock_fill(struct clock_estimate *ce, double conv_time, uint64_t conv_clock
+           , double est_freq)
 {
-    ce->est_freq = est_freq;
     ce->conv_time = conv_time;
     ce->conv_clock = conv_clock;
+    ce->est_freq = est_freq;
 }

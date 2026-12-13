@@ -57,7 +57,7 @@ class ClockSync:
         freq = 1000000000000.
         if pace:
             freq = self.mcu_freq
-        serial.set_clock_est(freq, self.reactor.monotonic(), 0)
+        serial.set_clock_est(self.reactor.monotonic(), 0, freq)
     # MCU clock querying (_handle_clock is invoked from background thread)
     def _get_clock_event(self, eventtime):
         self.serial.raw_send(self.get_clock_cmd, 0, 0, self.cmd_queue)
@@ -127,8 +127,9 @@ class ClockSync:
         # Update serialqueue message release timing
         new_freq = self.clock_covariance / self.time_variance
         pred_stddev = math.sqrt(self.prediction_variance)
-        self.serial.set_clock_est(new_freq, self.time_avg + TRANSMIT_EXTRA,
-                                  int(self.clock_avg - 3. * pred_stddev))
+        self.serial.set_clock_est(self.time_avg + TRANSMIT_EXTRA,
+                                  int(self.clock_avg - 3. * pred_stddev),
+                                  new_freq)
         # Update time translation (mainly for multi-mcu synchronization)
         self._update_best_rtt(sent_time, receive_time)
         self.clock_est = (self.time_avg + self.min_half_rtt,

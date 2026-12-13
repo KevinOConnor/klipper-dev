@@ -1009,11 +1009,11 @@ serialqueue_set_receive_window(struct serialqueue *sq, int receive_window)
 // Set the estimated clock rate of the mcu on the other end of the
 // serial port
 void __visible
-serialqueue_set_clock_est(struct serialqueue *sq, double est_freq
-                          , double conv_time, uint64_t conv_clock)
+serialqueue_set_clock_est(struct serialqueue *sq, double conv_time
+                          , uint64_t conv_clock, double est_freq)
 {
     pthread_mutex_lock(&sq->lock);
-    clock_fill(&sq->ce, est_freq, conv_time, conv_clock);
+    clock_fill(&sq->ce, conv_time, conv_clock, est_freq);
     pthread_mutex_unlock(&sq->lock);
 }
 
