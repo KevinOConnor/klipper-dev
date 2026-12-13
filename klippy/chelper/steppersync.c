@@ -42,7 +42,7 @@ struct syncemitter {
     pthread_cond_t cond;
     int have_work;
     double bg_gen_steps_time;
-    uint64_t bg_flush_clock, bg_clear_history_clock;
+    uint64_t bg_flush_clock;
     int32_t bg_result;
 };
 
@@ -86,18 +86,12 @@ se_generate_steps(struct syncemitter *se)
         return 0;
     double gen_steps_time = se->bg_gen_steps_time;
     uint64_t flush_clock = se->bg_flush_clock;
-    uint64_t clear_history_clock = se->bg_clear_history_clock;
     // Generate steps
     int32_t ret = itersolve_generate_steps(se->sk, se->sc, gen_steps_time);
     if (ret)
         return ret;
     // Flush steps
-    ret = stepcompress_flush(se->sc, flush_clock);
-    if (ret)
-        return ret;
-    // Clear history
-    stepcompress_history_expire(se->sc, clear_history_clock);
-    return 0;
+    return stepcompress_flush(se->sc, flush_clock);
 }
 
 // Main background thread for generating steps
@@ -132,7 +126,7 @@ se_background_thread(void *data)
 // Signal background thread to start step generation
 static void
 se_start_gen_steps(struct syncemitter *se, double gen_steps_time
-                   , uint64_t flush_clock, uint64_t clear_history_clock)
+                   , uint64_t flush_clock)
 {
     if (!se->sc || !se->sk)
         return;
@@ -141,7 +135,6 @@ se_start_gen_steps(struct syncemitter *se, double gen_steps_time
         pthread_cond_wait(&se->cond, &se->lock);
     se->bg_gen_steps_time = gen_steps_time;
     se->bg_flush_clock = flush_clock;
-    se->bg_clear_history_clock = clear_history_clock;
     se->have_work = 1;
     pthread_mutex_unlock(&se->lock);
     pthread_cond_signal(&se->cond);
@@ -259,14 +252,20 @@ steppersync_setup_movequeue(struct steppersync *ss, struct serialqueue *sq
 
 // Set the conversion rate of 'print_time' to mcu clock
 void __visible
-steppersync_prepare_stepgen(struct steppersync *ss, double conv_time
-                            , uint64_t conv_clock, double mcu_freq)
+steppersync_prepare_stepgen(struct steppersync *ss, double clear_history_time
+                            , double conv_time, uint64_t conv_clock
+                            , double mcu_freq)
 {
     clock_fill(&ss->ce, conv_time, conv_clock, mcu_freq);
+    uint64_t clear_clock = clock_from_time(&ss->ce, clear_history_time);
+    if ((int64_t)clear_clock < 0)
+        clear_clock = 0;
     struct syncemitter *se;
     list_for_each_entry(se, &ss->se_list, ss_node) {
-        if (se->sc)
-            stepcompress_set_time(se->sc, conv_time, conv_clock, mcu_freq);
+        if (!se->sc)
+            continue;
+        stepcompress_set_time(se->sc, conv_time, conv_clock, mcu_freq);
+        stepcompress_history_expire(se->sc, clear_clock);
     }
 }
 
@@ -395,7 +394,7 @@ steppersyncmgr_alloc_steppersync(struct steppersyncmgr *ssm)
 // Generate and flush steps
 struct syncemitter * __visible
 steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
-                         , double gen_steps_time, double clear_history_time)
+                         , double gen_steps_time)
 {
     struct steppersync *ss;
     // Prepare trapqs for step generation
@@ -412,10 +411,9 @@ steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
     // Start step generation threads
     list_for_each_entry(ss, &ssm->ss_list, ssm_node) {
         uint64_t flush_clock = clock_from_time(&ss->ce, flush_time);
-        uint64_t clear_clock = clock_from_time(&ss->ce, clear_history_time);
         struct syncemitter *se;
         list_for_each_entry(se, &ss->se_list, ss_node) {
-            se_start_gen_steps(se, gen_steps_time, flush_clock, clear_clock);
+            se_start_gen_steps(se, gen_steps_time, flush_clock);
         }
     }
     // Wait for step generation threads to complete

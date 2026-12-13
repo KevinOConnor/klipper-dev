@@ -102,9 +102,6 @@ class PrinterMotionQueuing:
         sync_time = self.last_step_gen_time
         for mcu, ss in self.steppersyncs:
             mcu.calibrate_clock(sync_time, eventtime)
-        # Calculate history expiration
-        est_print_time = self.mcu.estimated_print_time(eventtime)
-        self.clear_history_time = max(0., est_print_time - MOVE_HISTORY_EXPIRE)
         return False, ""
     # Flush notification callbacks
     def register_flush_callback(self, callback, can_add_trapq=False):
@@ -137,11 +134,22 @@ class PrinterMotionQueuing:
     # Flush tracking
     def _handle_shutdown(self):
         self.can_pause = False
-    def _prepare_stepgen(self, flush_time, step_gen_time):
+    def _prepare_stepgen(self, flush_time=None, step_gen_time=None):
         last_time = self.last_step_gen_time
+        # Determine maximum history to keep
+        trapq_free_time = self.last_step_gen_time - self.kin_flush_delay
+        clear_history_time = max(0., trapq_free_time - MOVE_HISTORY_EXPIRE)
+        self.clear_history_time = clear_history_time
+        # Update step generation timing
         for mcu, ss in self.steppersyncs:
             ptcc = mcu.print_time_clock_conversion(last_time)
-            self.steppersync_prepare_stepgen(ss, *ptcc)
+            self.steppersync_prepare_stepgen(ss, clear_history_time, *ptcc)
+        # Move processed trapq entries to history list, and expire old history
+        for trapq in self.trapqs:
+            self.trapq_finalize_moves(trapq, trapq_free_time,
+                                      clear_history_time)
+    def _finalize_stepgen(self, flush_time):
+        self._prepare_stepgen()
     def _advance_flush_time(self, want_flush_time, want_step_gen_time=0.):
         flush_time = max(want_flush_time, self.last_flush_time,
                          want_step_gen_time - STEPCOMPRESS_FLUSH_TIME)
@@ -151,14 +159,9 @@ class PrinterMotionQueuing:
         with self.reactor.assert_no_pause():
             for cb in self.flush_callbacks:
                 cb(flush_time, step_gen_time)
-        # Determine maximum history to keep
-        trapq_free_time = step_gen_time - self.kin_flush_delay
-        clear_history_time = self.clear_history_time
-        if not self.can_pause:
-            clear_history_time = max(0., trapq_free_time - MOVE_HISTORY_EXPIRE)
         # Generate stepper movement and transmit
         ret = self.steppersyncmgr_gen_steps(self.steppersyncmgr, flush_time,
-                                            step_gen_time, clear_history_time)
+                                            step_gen_time)
         if ret:
             msg = "Internal error in stepcompress"
             queue_name = self.syncemitter_to_name.get(ret)
@@ -167,15 +170,11 @@ class PrinterMotionQueuing:
                 "flush_time": flush_time, "step_gen_time": step_gen_time,
                 "last_flush_time": self.last_flush_time,
                 "last_step_gen_time": self.last_step_gen_time,
-                "clear_history_time": clear_history_time }
+                "clear_history_time": self.clear_history_time }
             self.printer.invoke_shutdown(msg, err_details)
             raise self.mcu.error(msg)
         self.last_flush_time = flush_time
         self.last_step_gen_time = step_gen_time
-        # Move processed trapq entries to history list, and expire old history
-        for trapq in self.trapqs:
-            self.trapq_finalize_moves(trapq, trapq_free_time,
-                                      clear_history_time)
     def _await_flush_time(self, want_flush_time):
         while 1:
             if self.last_flush_time >= want_flush_time or not self.can_pause:
@@ -190,6 +189,7 @@ class PrinterMotionQueuing:
         flush_time = self.need_step_gen_time
         self._await_flush_time(flush_time)
         self._advance_flush_time(flush_time)
+        self._finalize_stepgen(flush_time)
     def calc_step_gen_restart(self, est_print_time):
         kin_time = max(est_print_time + MIN_KIN_TIME, self.last_step_gen_time)
         return kin_time + self.kin_flush_delay

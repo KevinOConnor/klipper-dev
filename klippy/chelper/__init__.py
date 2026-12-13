@@ -65,13 +65,14 @@ defs_steppersync = """
     void steppersync_setup_movequeue(struct steppersync *ss
         , struct serialqueue *sq, int move_num);
     void steppersync_prepare_stepgen(struct steppersync *ss
-        , double conv_time, uint64_t conv_clock, double mcu_freq);
+        , double clear_history_time, double conv_time, uint64_t conv_clock
+        , double mcu_freq);
     struct steppersyncmgr *steppersyncmgr_alloc(void);
     void steppersyncmgr_free(struct steppersyncmgr *ssm);
     struct steppersync *steppersyncmgr_alloc_steppersync(
         struct steppersyncmgr *ssm);
     struct syncemitter *steppersyncmgr_gen_steps(struct steppersyncmgr *ssm
-        , double flush_time, double gen_steps_time, double clear_history_time);
+        , double flush_time, double gen_steps_time);
 """
 
 defs_itersolve = """
