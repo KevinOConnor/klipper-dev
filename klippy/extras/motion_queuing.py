@@ -33,6 +33,7 @@ class PrinterMotionQueuing:
                                           ffi_lib.steppersyncmgr_free)
         self.syncemitters = []
         self.syncemitter_to_name = {}
+        self.serialqueues = []
         self.steppersyncs = []
         self.steppersyncmgr_gen_steps = ffi_lib.steppersyncmgr_gen_steps
         self.steppersync_prepare_stepgen = ffi_lib.steppersync_prepare_stepgen
@@ -93,6 +94,8 @@ class PrinterMotionQueuing:
         self.syncemitters.append(se)
         return se
     def setup_mcu_movequeue(self, mcu, serialqueue, move_count):
+        # Store serialqueue reference so it's not freed before steppersyncmgr
+        self.serialqueues.append(serialqueue)
         # Setup steppersync object for the mcu's main movequeue
         ffi_main, ffi_lib = chelper.get_ffi()
         ss = self._lookup_steppersync(mcu)
