@@ -515,7 +515,7 @@ steppersyncmgr_alloc_steppersync(struct steppersyncmgr *ssm)
 }
 
 // Generate and flush steps
-struct syncemitter * __visible
+void __visible
 steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
                          , double gen_steps_time)
 {
@@ -528,11 +528,20 @@ steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
     ssm->stepgen_state = SSM_START;
     pthread_cond_signal(&ssm->cond);
 
-    // Wait for thread to complete
+    // Wait for thread to start
+    while (ssm->stepgen_state > SSM_WORKING)
+        pthread_cond_wait(&ssm->cond, &ssm->lock);
+    pthread_mutex_unlock(&ssm->lock);
+}
+
+// Wait for step generation to complete and return its status
+struct syncemitter * __visible
+steppersyncmgr_get_status(struct steppersyncmgr *ssm)
+{
+    pthread_mutex_lock(&ssm->lock);
     while (ssm->stepgen_state > SSM_DONE)
         pthread_cond_wait(&ssm->cond, &ssm->lock);
     struct syncemitter *failed_se = ssm->failed_se;
     pthread_mutex_unlock(&ssm->lock);
-
     return failed_se;
 }

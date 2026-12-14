@@ -35,6 +35,7 @@ class PrinterMotionQueuing:
         self.syncemitter_to_name = {}
         self.serialqueues = []
         self.steppersyncs = []
+        self.steppersyncmgr_get_status = ffi_lib.steppersyncmgr_get_status
         self.steppersyncmgr_gen_steps = ffi_lib.steppersyncmgr_gen_steps
         self.steppersync_prepare_stepgen = ffi_lib.steppersync_prepare_stepgen
         # History expiration
@@ -57,11 +58,17 @@ class PrinterMotionQueuing:
         self.flush_timer = self.reactor.register_timer(flush_handler)
         self.do_kick_flush_timer = True
         self.last_flush_time = self.last_step_gen_time = 0.
+        self.prev_flush_time = self.prev_step_gen_time = 0.
         self.need_flush_time = self.need_step_gen_time = 0.
         # "Drip" timing (for homing and probing moves)
         self.drip_start_times = []
         # Register handlers
         printer.register_event_handler("klippy:shutdown", self._handle_shutdown)
+        printer.register_event_handler("klippy:disconnect",
+                                       self._handle_disconnect)
+    def _handle_disconnect(self):
+        # Make sure step generation has completed
+        self.steppersyncmgr_get_status(self.steppersyncmgr)
     # C trapq tracking
     def allocate_trapq(self):
         ffi_main, ffi_lib = chelper.get_ffi()
@@ -138,14 +145,27 @@ class PrinterMotionQueuing:
     def _handle_shutdown(self):
         self.can_pause = False
     def _prepare_stepgen(self, flush_time=None, step_gen_time=None):
-        last_time = self.last_step_gen_time
+        # Verify result of last flush
+        ret = self.steppersyncmgr_get_status(self.steppersyncmgr)
+        if ret:
+            msg = "Internal error in stepcompress"
+            queue_name = self.syncemitter_to_name.get(ret)
+            err_details = {
+                "queue_name": queue_name,
+                "flush_time": self.last_flush_time,
+                "step_gen_time": self.last_step_gen_time,
+                "last_flush_time": self.prev_flush_time,
+                "last_step_gen_time": self.prev_step_gen_time,
+                "clear_history_time": self.clear_history_time }
+            self.printer.invoke_shutdown(msg, err_details)
+            raise self.mcu.error(msg)
         # Determine maximum history to keep
         trapq_free_time = self.last_step_gen_time - self.kin_flush_delay
         clear_history_time = max(0., trapq_free_time - MOVE_HISTORY_EXPIRE)
         self.clear_history_time = clear_history_time
         # Update step generation timing
         for mcu, ss in self.steppersyncs:
-            ptcc = mcu.print_time_clock_conversion(last_time)
+            ptcc = mcu.print_time_clock_conversion(self.last_step_gen_time)
             self.steppersync_prepare_stepgen(ss, clear_history_time, *ptcc)
         # Apply upcoming moves, expire old moves, and maintain trapq history
         for trapq in self.trapqs:
@@ -163,19 +183,10 @@ class PrinterMotionQueuing:
             for cb in self.flush_callbacks:
                 cb(flush_time, step_gen_time)
         # Generate stepper movement and transmit
-        ret = self.steppersyncmgr_gen_steps(self.steppersyncmgr, flush_time,
-                                            step_gen_time)
-        if ret:
-            msg = "Internal error in stepcompress"
-            queue_name = self.syncemitter_to_name.get(ret)
-            err_details = {
-                "queue_name": queue_name,
-                "flush_time": flush_time, "step_gen_time": step_gen_time,
-                "last_flush_time": self.last_flush_time,
-                "last_step_gen_time": self.last_step_gen_time,
-                "clear_history_time": self.clear_history_time }
-            self.printer.invoke_shutdown(msg, err_details)
-            raise self.mcu.error(msg)
+        self.steppersyncmgr_gen_steps(self.steppersyncmgr,
+                                      flush_time, step_gen_time)
+        self.prev_flush_time = self.last_flush_time
+        self.prev_step_gen_time = self.last_step_gen_time
         self.last_flush_time = flush_time
         self.last_step_gen_time = step_gen_time
     def _await_flush_time(self, want_flush_time):

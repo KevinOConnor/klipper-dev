@@ -71,8 +71,9 @@ defs_steppersync = """
     void steppersyncmgr_free(struct steppersyncmgr *ssm);
     struct steppersync *steppersyncmgr_alloc_steppersync(
         struct steppersyncmgr *ssm);
-    struct syncemitter *steppersyncmgr_gen_steps(struct steppersyncmgr *ssm
+    void steppersyncmgr_gen_steps(struct steppersyncmgr *ssm
         , double flush_time, double gen_steps_time);
+    struct syncemitter *steppersyncmgr_get_status(struct steppersyncmgr *ssm);
 """
 
 defs_itersolve = """
