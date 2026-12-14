@@ -24,6 +24,7 @@
 #include "pyhelper.h" // errorf
 #include "serialqueue.h" // struct queue_message
 #include "stepcompress.h" // stepcompress_alloc
+#include "steppersync.h" // stepgen_lock
 
 #define CHECK_LINES 1
 #define QUEUE_START_SIZE 1024
@@ -36,6 +37,8 @@ struct qstep {
 
 // Main stepcompress object storage
 struct stepcompress {
+    // Data in this struct is protected by stepgen lock
+
     // Buffer management
     struct qstep *queue, *queue_end, *queue_pos, *queue_next;
     // Internal tracking
@@ -268,22 +271,26 @@ void __visible
 stepcompress_fill(struct stepcompress *sc, uint32_t oid, uint32_t max_error
                   , int32_t queue_step_msgtag, int32_t set_next_step_dir_msgtag)
 {
+    stepgen_lock();
     sc->oid = oid;
     sc->max_error = max_error;
     sc->queue_step_msgtag = queue_step_msgtag;
     sc->set_next_step_dir_msgtag = set_next_step_dir_msgtag;
+    stepgen_unlock();
 }
 
 // Set the inverted stepper direction flag
 void __visible
 stepcompress_set_invert_sdir(struct stepcompress *sc, uint32_t invert_sdir)
 {
+    stepgen_lock();
     invert_sdir = !!invert_sdir;
     if (invert_sdir != sc->invert_sdir) {
         sc->invert_sdir = invert_sdir;
         if (sc->sdir >= 0)
             sc->sdir ^= 1;
     }
+    stepgen_unlock();
 }
 
 // Expire the stepcompress history older than the given clock
@@ -547,12 +554,15 @@ stepcompress_flush(struct stepcompress *sc, uint64_t move_clock)
 int __visible
 stepcompress_reset(struct stepcompress *sc, uint64_t last_step_clock)
 {
+    stepgen_lock();
     int ret = stepcompress_flush(sc, UINT64_MAX);
     if (ret)
-        return ret;
+        goto done;
     sc->last_step_clock = last_step_clock;
     sc->sdir = -1;
-    return 0;
+done:
+    stepgen_unlock();
+    return ret;
 }
 
 // Set last_position in the stepcompress object
@@ -560,9 +570,10 @@ int __visible
 stepcompress_set_last_position(struct stepcompress *sc, uint64_t clock
                                , int64_t last_position)
 {
+    stepgen_lock();
     int ret = stepcompress_flush(sc, UINT64_MAX);
     if (ret)
-        return ret;
+        goto done;
     sc->last_position = last_position;
 
     // Add a marker to the history list
@@ -571,12 +582,14 @@ stepcompress_set_last_position(struct stepcompress *sc, uint64_t clock
     hs->first_clock = hs->last_clock = clock;
     hs->start_position = last_position;
     list_add_head(&hs->node, &sc->history_list);
-    return 0;
+done:
+    stepgen_unlock();
+    return ret;
 }
 
 // Search history of moves to find a past position at a given clock
-int64_t __visible
-stepcompress_find_past_position(struct stepcompress *sc, uint64_t clock)
+static int64_t
+find_past_position(struct stepcompress *sc, uint64_t clock)
 {
     int64_t last_position = sc->last_position;
     struct history_steps *hs;
@@ -603,11 +616,21 @@ stepcompress_find_past_position(struct stepcompress *sc, uint64_t clock)
     return last_position;
 }
 
+int64_t __visible
+stepcompress_find_past_position(struct stepcompress *sc, uint64_t clock)
+{
+    stepgen_lock();
+    int64_t res = find_past_position(sc, clock);
+    stepgen_unlock();
+    return res;
+}
+
 // Return history of queue_step commands
 int __visible
 stepcompress_extract_old(struct stepcompress *sc, struct pull_history_steps *p
                          , int max, uint64_t start_clock, uint64_t end_clock)
 {
+    stepgen_lock();
     int res = 0;
     struct history_steps *hs;
     list_for_each_entry(hs, &sc->history_list, node) {
@@ -624,5 +647,6 @@ stepcompress_extract_old(struct stepcompress *sc, struct pull_history_steps *p
         p++;
         res++;
     }
+    stepgen_unlock();
     return res;
 }
