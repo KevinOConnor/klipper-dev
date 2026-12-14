@@ -68,6 +68,9 @@ class GarbageCollection:
         gc.freeze()
 
     def _handle_ready_latency(self):
+        if self.printer.get_start_args().get('debugoutput') is not None:
+            # Avoid latency reports when in debugging mode
+            return
         reactor = self.printer.get_reactor()
         def set_latency_notifier(eventtime):
             reactor.set_latency_notifier(THRESHOLD, _analyze_callback)
