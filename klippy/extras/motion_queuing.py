@@ -144,7 +144,7 @@ class PrinterMotionQueuing:
         for mcu, ss in self.steppersyncs:
             ptcc = mcu.print_time_clock_conversion(last_time)
             self.steppersync_prepare_stepgen(ss, clear_history_time, *ptcc)
-        # Move processed trapq entries to history list, and expire old history
+        # Apply upcoming moves, expire old moves, and maintain trapq history
         for trapq in self.trapqs:
             self.trapq_finalize_moves(trapq, trapq_free_time,
                                       clear_history_time)

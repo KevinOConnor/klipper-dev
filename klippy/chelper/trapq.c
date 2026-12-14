@@ -46,6 +46,7 @@ trapq_alloc(void)
 {
     struct trapq *tq = malloc(sizeof(*tq));
     memset(tq, 0, sizeof(*tq));
+    list_init(&tq->upcoming);
     list_init(&tq->moves);
     list_init(&tq->history);
     struct move *head_sentinel = move_alloc(), *tail_sentinel = move_alloc();
@@ -60,6 +61,11 @@ trapq_alloc(void)
 void __visible
 trapq_free(struct trapq *tq)
 {
+    while (!list_empty(&tq->upcoming)) {
+        struct move *m = list_first_entry(&tq->upcoming, struct move, node);
+        list_del(&m->node);
+        free(m);
+    }
     while (!list_empty(&tq->moves)) {
         struct move *m = list_first_entry(&tq->moves, struct move, node);
         list_del(&m->node);
@@ -74,7 +80,7 @@ trapq_free(struct trapq *tq)
 }
 
 // Update the list sentinels
-void
+static void
 trapq_check_sentinels(struct trapq *tq)
 {
     struct move *tail_sentinel = list_last_entry(&tq->moves, struct move, node);
@@ -94,7 +100,7 @@ trapq_check_sentinels(struct trapq *tq)
 
 #define MAX_NULL_MOVE 1.0
 
-// Add a move to the trapezoid velocity queue
+// Add a move to the main 'moves' trapezoid velocity queue
 static void
 trapq_add_move(struct trapq *tq, struct move *m)
 {
@@ -116,7 +122,7 @@ trapq_add_move(struct trapq *tq, struct move *m)
     tail_sentinel->print_time = 0.;
 }
 
-// Fill and add a move to the trapezoid velocity queue
+// Fill and add a move to the 'upcoming' trapezoid velocity queue
 void __visible
 trapq_append(struct trapq *tq, double print_time
              , double accel_t, double cruise_t, double decel_t
@@ -134,7 +140,7 @@ trapq_append(struct trapq *tq, double print_time
         m->half_accel = .5 * accel;
         m->start_pos = start_pos;
         m->axes_r = axes_r;
-        trapq_add_move(tq, m);
+        list_add_tail(&m->node, &tq->upcoming);
 
         print_time += accel_t;
         start_pos = move_get_coord(m, accel_t);
@@ -147,7 +153,7 @@ trapq_append(struct trapq *tq, double print_time
         m->half_accel = 0.;
         m->start_pos = start_pos;
         m->axes_r = axes_r;
-        trapq_add_move(tq, m);
+        list_add_tail(&m->node, &tq->upcoming);
 
         print_time += cruise_t;
         start_pos = move_get_coord(m, cruise_t);
@@ -160,18 +166,25 @@ trapq_append(struct trapq *tq, double print_time
         m->half_accel = -.5 * accel;
         m->start_pos = start_pos;
         m->axes_r = axes_r;
-        trapq_add_move(tq, m);
+        list_add_tail(&m->node, &tq->upcoming);
     }
 }
 
-// Expire any moves older than `print_time` from the trapezoid velocity queue
+// Apply upcoming moves, expire old moves, and prune history list
 void __visible
 trapq_finalize_moves(struct trapq *tq, double print_time
                      , double clear_history_time)
 {
+    // Add entries from "upcoming" list into "moves" list
+    while (!list_empty(&tq->upcoming)) {
+        struct move *m = list_first_entry(&tq->upcoming, struct move, node);
+        list_del(&m->node);
+        trapq_add_move(tq, m);
+    }
+    trapq_check_sentinels(tq);
+    // Move expired moves from main "moves" list to "history" list
     struct move *head_sentinel = list_first_entry(&tq->moves, struct move,node);
     struct move *tail_sentinel = list_last_entry(&tq->moves, struct move, node);
-    // Move expired moves from main "moves" list to "history" list
     for (;;) {
         struct move *m = list_next_entry(head_sentinel, node);
         if (m == tail_sentinel) {
@@ -249,12 +262,9 @@ int __visible
 trapq_extract_old(struct trapq *tq, struct pull_move *p, int max
                   , double start_time, double end_time)
 {
-    struct move *tail_sentinel = list_last_entry(&tq->moves, struct move, node);
     int res = 0;
     struct move *m;
     list_for_each_entry_reverse(m, &tq->moves, node) {
-        if (m == tail_sentinel)
-            continue;
         if (start_time >= m->print_time + m->move_t || res >= max)
             break;
         if (end_time <= m->print_time || (!m->start_v && !m->half_accel))

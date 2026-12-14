@@ -217,7 +217,6 @@ itersolve_check_active(struct stepper_kinematics *sk, double flush_time)
 {
     if (!sk->tq)
         return 0.;
-    trapq_check_sentinels(sk->tq);
     struct move *m = list_first_entry(&sk->tq->moves, struct move, node);
     while (sk->last_flush_time >= m->print_time + m->move_t)
         m = list_next_entry(m, node);
