@@ -11,6 +11,7 @@
 #include <string.h> // memset
 #include "compiler.h" // __visible
 #include "itersolve.h" // struct stepper_kinematics
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // struct move
 
 
@@ -123,6 +124,7 @@ calc_position(struct move *m, int axis, double move_time
 #define DUMMY_T 500.0
 
 struct input_shaper {
+    // Data in this struct is protected by stepgen lock
     struct stepper_kinematics sk;
     struct stepper_kinematics *orig_sk;
     struct move m;
@@ -227,6 +229,7 @@ void __visible
 input_shaper_update_sk(struct stepper_kinematics *sk)
 {
     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+    stepgen_lock();
     int kin_flags = is->orig_sk->active_flags & (AF_X | AF_Y | AF_Z);
     if (kin_flags == AF_X)
         is->sk.calc_position_cb = shaper_x_calc_position;
@@ -238,6 +241,7 @@ input_shaper_update_sk(struct stepper_kinematics *sk)
         is->sk.calc_position_cb = shaper_xyz_calc_position;
     is->sk.active_flags = is->orig_sk->active_flags;
     shaper_note_generation_time(is);
+    stepgen_unlock();
 }
 
 int __visible
@@ -245,6 +249,7 @@ input_shaper_set_sk(struct stepper_kinematics *sk
                     , struct stepper_kinematics *orig_sk)
 {
     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
+    stepgen_lock();
     if (orig_sk->active_flags == AF_X)
         is->sk.calc_position_cb = shaper_x_calc_position;
     else if (orig_sk->active_flags == AF_Y)
@@ -254,7 +259,7 @@ input_shaper_set_sk(struct stepper_kinematics *sk
     else if (orig_sk->active_flags & (AF_X | AF_Y | AF_Z))
         is->sk.calc_position_cb = shaper_xyz_calc_position;
     else
-        return -1;
+        goto fail;
     is->sk.active_flags = orig_sk->active_flags;
     is->orig_sk = orig_sk;
     is->sk.commanded_pos = orig_sk->commanded_pos;
@@ -263,7 +268,11 @@ input_shaper_set_sk(struct stepper_kinematics *sk
     if (orig_sk->post_cb) {
         is->sk.post_cb = shaper_commanded_pos_post_fixup;
     }
+    stepgen_unlock();
     return 0;
+fail:
+    stepgen_unlock();
+    return -1;
 }
 
 int __visible
@@ -273,6 +282,7 @@ input_shaper_set_shaper_params(struct stepper_kinematics *sk, char axis
     int axis_ind = axis-'x';
     if (axis_ind < 0 || axis_ind >= ARRAY_SIZE(KIN_FLAGS))
         return -1;
+    stepgen_lock();
     struct input_shaper *is = container_of(sk, struct input_shaper, sk);
     struct shaper_pulses *sp = &is->sp[axis_ind];
     int status = 0;
@@ -281,6 +291,7 @@ input_shaper_set_shaper_params(struct stepper_kinematics *sk, char axis
         status = init_shaper(n, a, t, sp);
         shaper_note_generation_time(is);
     }
+    stepgen_unlock();
     return status;
 }
 

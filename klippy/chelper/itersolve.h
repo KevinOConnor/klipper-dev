@@ -13,6 +13,7 @@ typedef double (*sk_calc_callback)(struct stepper_kinematics *sk, struct move *m
                                    , double move_time);
 typedef void (*sk_post_callback)(struct stepper_kinematics *sk);
 struct stepper_kinematics {
+    // Data in this struct is protected by stepgen lock
     double step_dist, commanded_pos;
 
     double last_flush_time, last_move_time;

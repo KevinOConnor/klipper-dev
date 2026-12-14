@@ -9,11 +9,13 @@
 #include <string.h> // memset
 #include "compiler.h" // __visible
 #include "itersolve.h" // struct stepper_kinematics
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // struct move
 
 #define DUMMY_T 500.0
 
 struct dual_carriage_stepper {
+    // Data in this struct is protected by stepgen lock
     struct stepper_kinematics sk;
     struct stepper_kinematics *orig_sk;
     struct move m;
@@ -39,9 +41,11 @@ dual_carriage_set_sk(struct stepper_kinematics *sk
 {
     struct dual_carriage_stepper *dc = container_of(
             sk, struct dual_carriage_stepper, sk);
+    stepgen_lock();
     dc->sk.calc_position_cb = dual_carriage_calc_position;
     dc->sk.active_flags = orig_sk->active_flags;
     dc->orig_sk = orig_sk;
+    stepgen_unlock();
 }
 
 int __visible
@@ -50,6 +54,8 @@ dual_carriage_set_transform(struct stepper_kinematics *sk, char axis
 {
     struct dual_carriage_stepper *dc = container_of(
             sk, struct dual_carriage_stepper, sk);
+    int res = 0;
+    stepgen_lock();
     if (axis == 'x') {
         dc->x_scale = scale;
         dc->x_offs = offs;
@@ -57,7 +63,7 @@ dual_carriage_set_transform(struct stepper_kinematics *sk, char axis
             dc->sk.active_flags &= ~AF_X;
         else if (scale && dc->orig_sk->active_flags & AF_X)
             dc->sk.active_flags |= AF_X;
-        return 0;
+        goto done;
     }
     if (axis == 'y') {
         dc->y_scale = scale;
@@ -66,9 +72,12 @@ dual_carriage_set_transform(struct stepper_kinematics *sk, char axis
             dc->sk.active_flags &= ~AF_Y;
         else if (scale && dc->orig_sk->active_flags & AF_Y)
             dc->sk.active_flags |= AF_Y;
-        return 0;
+        goto done;
     }
-    return -1;
+    res = -1;
+done:
+    stepgen_unlock();
+    return res;
 }
 
 struct stepper_kinematics * __visible

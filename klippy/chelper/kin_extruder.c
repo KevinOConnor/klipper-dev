@@ -11,9 +11,11 @@
 #include "itersolve.h" // struct stepper_kinematics
 #include "list.h" // list_node
 #include "pyhelper.h" // errorf
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // move_get_distance
 
 struct pa_params {
+    // Data in this struct is protected by stepgen lock
     double pressure_advance, active_print_time;
     struct list_node node;
 };
@@ -139,6 +141,7 @@ void __visible
 extruder_set_pressure_advance(struct stepper_kinematics *sk, double print_time
                               , double pressure_advance, double smooth_time)
 {
+    stepgen_lock();
     struct extruder_stepper *es = container_of(sk, struct extruder_stepper, sk);
     double hst = smooth_time * .5, old_hst = es->half_smooth_time;
     es->half_smooth_time = hst;
@@ -157,20 +160,22 @@ extruder_set_pressure_advance(struct stepper_kinematics *sk, double print_time
     }
 
     if (! hst)
-        return;
+        goto done;
     es->inv_half_smooth_time2 = 1. / (hst * hst);
 
     if (list_last_entry(&es->pa_list, struct pa_params, node)->pressure_advance
-            == pressure_advance) {
+            == pressure_advance)
         // Retain old pa_params
-        return;
-    }
+        goto done;
+
     // Add new pressure advance parameters
     struct pa_params *pa = malloc(sizeof(*pa));
     memset(pa, 0, sizeof(*pa));
     pa->pressure_advance = pressure_advance;
     pa->active_print_time = print_time;
     list_add_tail(&pa->node, &es->pa_list);
+done:
+    stepgen_unlock();
 }
 
 struct stepper_kinematics * __visible
@@ -190,6 +195,7 @@ extruder_stepper_alloc(void)
 void __visible
 extruder_stepper_free(struct stepper_kinematics *sk)
 {
+    stepgen_lock();
     struct extruder_stepper *es = container_of(sk, struct extruder_stepper, sk);
     while (!list_empty(&es->pa_list)) {
         struct pa_params *pa = list_first_entry(
@@ -198,4 +204,5 @@ extruder_stepper_free(struct stepper_kinematics *sk)
         free(pa);
     }
     free(sk);
+    stepgen_unlock();
 }

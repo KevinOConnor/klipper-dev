@@ -11,6 +11,7 @@
 #include "itersolve.h" // itersolve_generate_steps
 #include "pyhelper.h" // errorf
 #include "stepcompress.h" // queue_append_start
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // struct move
 
 
@@ -215,18 +216,25 @@ itersolve_generate_steps(struct stepper_kinematics *sk, struct stepcompress *sc
 double __visible
 itersolve_check_active(struct stepper_kinematics *sk, double flush_time)
 {
+    stepgen_lock();
+    double res = 0.;
     if (!sk->tq)
-        return 0.;
+        goto done;
     struct move *m = list_first_entry(&sk->tq->moves, struct move, node);
     while (sk->last_flush_time >= m->print_time + m->move_t)
         m = list_next_entry(m, node);
     for (;;) {
-        if (check_active(sk, m))
-            return m->print_time;
+        if (check_active(sk, m)) {
+            res = m->print_time;
+            goto done;
+        }
         if (flush_time <= m->print_time + m->move_t)
-            return 0.;
+            goto done;
         m = list_next_entry(m, node);
     }
+done:
+    stepgen_unlock();
+    return res;
 }
 
 // Report if the given stepper is registered for the given axis
@@ -235,26 +243,34 @@ itersolve_is_active_axis(struct stepper_kinematics *sk, char axis)
 {
     if (axis < 'x' || axis > 'z')
         return 0;
-    return (sk->active_flags & (AF_X << (axis - 'x'))) != 0;
+    stepgen_lock();
+    int32_t res = (sk->active_flags & (AF_X << (axis - 'x'))) != 0;
+    stepgen_unlock();
+    return res;
 }
 
 void __visible
 itersolve_set_trapq(struct stepper_kinematics *sk, struct trapq *tq
                     , double step_dist)
 {
+    stepgen_lock();
     sk->tq = tq;
     sk->step_dist = step_dist;
+    stepgen_unlock();
 }
 
 struct trapq * __visible
 itersolve_get_trapq(struct stepper_kinematics *sk)
 {
-    return sk->tq;
+    stepgen_lock();
+    struct trapq *res = sk->tq;
+    stepgen_unlock();
+    return res;
 }
 
-double __visible
-itersolve_calc_position_from_coord(struct stepper_kinematics *sk
-                                   , double x, double y, double z)
+static double
+calc_position_from_coord(struct stepper_kinematics *sk
+                         , double x, double y, double z)
 {
     struct move m;
     memset(&m, 0, sizeof(m));
@@ -265,27 +281,48 @@ itersolve_calc_position_from_coord(struct stepper_kinematics *sk
     return sk->calc_position_cb(sk, &m, 500.);
 }
 
+double __visible
+itersolve_calc_position_from_coord(struct stepper_kinematics *sk
+                                   , double x, double y, double z)
+{
+    stepgen_lock();
+    double res = calc_position_from_coord(sk, x, y, z);
+    stepgen_unlock();
+    return res;
+}
+
 void __visible
 itersolve_set_position(struct stepper_kinematics *sk
                        , double x, double y, double z)
 {
-    sk->commanded_pos = itersolve_calc_position_from_coord(sk, x, y, z);
+    stepgen_lock();
+    sk->commanded_pos = calc_position_from_coord(sk, x, y, z);
+    stepgen_unlock();
 }
 
 double __visible
 itersolve_get_commanded_pos(struct stepper_kinematics *sk)
 {
-    return sk->commanded_pos;
+    stepgen_lock();
+    double res = sk->commanded_pos;
+    stepgen_unlock();
+    return res;
 }
 
 double __visible
 itersolve_get_gen_steps_pre_active(struct stepper_kinematics *sk)
 {
-    return sk->gen_steps_pre_active;
+    stepgen_lock();
+    double res = sk->gen_steps_pre_active;
+    stepgen_unlock();
+    return res;
 }
 
 double __visible
 itersolve_get_gen_steps_post_active(struct stepper_kinematics *sk)
 {
-    return sk->gen_steps_post_active;
+    stepgen_lock();
+    double res = sk->gen_steps_post_active;
+    stepgen_unlock();
+    return res;
 }

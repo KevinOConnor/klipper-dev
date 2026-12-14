@@ -10,9 +10,11 @@
 #include <string.h> // memset
 #include "compiler.h" // __visible
 #include "itersolve.h" // struct stepper_kinematics
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // move_get_coord
 
 struct cartesian_stepper {
+    // Data in this struct is protected by stepgen lock
     struct stepper_kinematics sk;
     struct coord a;
 };
@@ -89,12 +91,14 @@ cartesian_stepper_set_coeffs(struct stepper_kinematics *sk
 {
     struct cartesian_stepper *cs = container_of(
             sk, struct cartesian_stepper, sk);
+    stepgen_lock();
     cs->a.x = a_x;
     cs->a.y = a_y;
     cs->a.z = a_z;
     cs->sk.active_flags= (a_x ? AF_X : 0) | (a_y ? AF_Y : 0) | (a_z ? AF_Z : 0);
 
     cs->sk.calc_position_cb = lookup_calc_position_cb(cs->a);
+    stepgen_unlock();
 }
 
 struct stepper_kinematics * __visible
