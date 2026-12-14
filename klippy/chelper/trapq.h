@@ -21,7 +21,8 @@ struct move {
 };
 
 struct trapq {
-    struct list_head upcoming, moves, history;
+    struct list_head upcoming, history;
+    struct list_head moves; // writes protected by stepgen lock
 };
 
 struct pull_move {

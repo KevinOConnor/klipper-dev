@@ -9,6 +9,7 @@
 #include <stdlib.h> // malloc
 #include <string.h> // memset
 #include "compiler.h" // unlikely
+#include "steppersync.h" // stepgen_lock
 #include "trapq.h" // move_get_coord
 
 // Allocate a new 'move' object
@@ -66,11 +67,13 @@ trapq_free(struct trapq *tq)
         list_del(&m->node);
         free(m);
     }
+    stepgen_lock();
     while (!list_empty(&tq->moves)) {
         struct move *m = list_first_entry(&tq->moves, struct move, node);
         list_del(&m->node);
         free(m);
     }
+    stepgen_unlock();
     while (!list_empty(&tq->history)) {
         struct move *m = list_first_entry(&tq->history, struct move, node);
         list_del(&m->node);
@@ -175,6 +178,7 @@ void __visible
 trapq_finalize_moves(struct trapq *tq, double print_time
                      , double clear_history_time)
 {
+    stepgen_lock();
     // Add entries from "upcoming" list into "moves" list
     while (!list_empty(&tq->upcoming)) {
         struct move *m = list_first_entry(&tq->upcoming, struct move, node);
@@ -199,6 +203,7 @@ trapq_finalize_moves(struct trapq *tq, double print_time
         else
             free(m);
     }
+    stepgen_unlock();
     // Free old moves from history list
     if (list_empty(&tq->history))
         return;
