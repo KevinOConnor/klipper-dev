@@ -24,6 +24,25 @@
 
 
 /****************************************************************
+ * Global step generation locks
+ ****************************************************************/
+
+static pthread_mutex_t main_stepgen_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void
+stepgen_lock(void)
+{
+    pthread_mutex_lock(&main_stepgen_lock);
+}
+
+void
+stepgen_unlock(void)
+{
+    pthread_mutex_unlock(&main_stepgen_lock);
+}
+
+
+/****************************************************************
  * SyncEmitter - message generation for each stepper
  ****************************************************************/
 
@@ -34,7 +53,7 @@ struct syncemitter {
     struct list_head msg_queue;
     // Thread for step generation
     struct stepcompress *sc;
-    struct stepper_kinematics *sk;
+    struct stepper_kinematics *sk; // writes protected by stepgen_lock()
     char name[16];
     pthread_t tid;
     pthread_mutex_t lock; // protects variables below
@@ -52,19 +71,21 @@ syncemitter_get_stepcompress(struct syncemitter *se)
     return se->sc;
 }
 
-// Store a reference to stepper_kinematics
-void __visible
-syncemitter_set_stepper_kinematics(struct syncemitter *se
-                                   , struct stepper_kinematics *sk)
-{
-    se->sk = sk;
-}
-
 // Report current stepper_kinematics
 struct stepper_kinematics * __visible
 syncemitter_get_stepper_kinematics(struct syncemitter *se)
 {
     return se->sk;
+}
+
+// Store a reference to stepper_kinematics
+void __visible
+syncemitter_set_stepper_kinematics(struct syncemitter *se
+                                   , struct stepper_kinematics *sk)
+{
+    stepgen_lock();
+    se->sk = sk;
+    stepgen_unlock();
 }
 
 // Queue an mcu command that will consume space in the mcu move queue
@@ -74,7 +95,9 @@ syncemitter_queue_msg(struct syncemitter *se, uint64_t req_clock
 {
     struct queue_message *qm = message_alloc_and_encode(data, len);
     qm->min_clock = qm->req_clock = req_clock;
+    stepgen_lock();
     list_add_tail(&qm->node, &se->msg_queue);
+    stepgen_unlock();
 }
 
 // Generate steps (via itersolve) and flush
@@ -395,6 +418,7 @@ struct syncemitter * __visible
 steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
                          , double gen_steps_time)
 {
+    stepgen_lock();
     struct steppersync *ss;
     // Start step generation threads
     list_for_each_entry(ss, &ssm->ss_list, ssm_node) {
@@ -418,5 +442,6 @@ steppersyncmgr_gen_steps(struct steppersyncmgr *ssm, double flush_time
         uint64_t flush_clock = clock_from_time(&ss->ce, flush_time);
         steppersync_flush(ss, flush_clock);
     }
+    stepgen_unlock();
     return failed_se;
 }
