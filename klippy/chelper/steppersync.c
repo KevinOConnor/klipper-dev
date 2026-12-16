@@ -239,7 +239,7 @@ struct steppersync {
     // The syncemitters that generate messages on this mcu
     struct list_head se_list;
     // Convert from time to clock
-    struct clock_estimate ce;
+    struct clock_estimate ce; // protected by stepgen lock
     // Storage for list of pending move clocks
     uint64_t *move_clocks;
     int num_move_clocks;
@@ -278,8 +278,10 @@ steppersync_prepare_stepgen(struct steppersync *ss, double clear_history_time
                             , double conv_time, uint64_t conv_clock
                             , double mcu_freq)
 {
+    stepgen_lock();
     clock_fill(&ss->ce, conv_time, conv_clock, mcu_freq);
     uint64_t clear_clock = clock_from_time(&ss->ce, clear_history_time);
+    stepgen_unlock();
     if ((int64_t)clear_clock < 0)
         clear_clock = 0;
     struct syncemitter *se;
