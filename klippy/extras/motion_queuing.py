@@ -171,7 +171,7 @@ class PrinterMotionQueuing:
         for trapq in self.trapqs:
             self.trapq_finalize_moves(trapq, trapq_free_time,
                                       clear_history_time)
-    def _finalize_stepgen(self, flush_time):
+    def _finalize_stepgen(self, flush_time=None):
         self._prepare_stepgen()
     def _advance_flush_time(self, want_flush_time, want_step_gen_time=0.):
         flush_time = max(want_flush_time, self.last_flush_time,
@@ -242,6 +242,7 @@ class PrinterMotionQueuing:
                 self.do_kick_flush_timer = True
                 max_flush_time = self.need_flush_time + BGFLUSH_EXTRA_TIME
                 if self.last_flush_time >= max_flush_time:
+                    self._finalize_stepgen()
                     return self.reactor.NEVER
                 waketime = self.last_flush_time - BGFLUSH_LOW_TIME
             return eventtime + waketime - est_print_time
@@ -265,6 +266,7 @@ class PrinterMotionQueuing:
                 return self.reactor.NOW
             self._advance_flush_time(self.need_flush_time + BGFLUSH_EXTRA_TIME)
             self.do_kick_flush_timer = True
+            self._finalize_stepgen()
             return self.reactor.NEVER
         except:
             logging.exception("Exception in flush_handler_debug")
