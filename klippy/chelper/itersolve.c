@@ -143,7 +143,8 @@ check_active(struct stepper_kinematics *sk, struct move *m)
             || (af & AF_Z && m->axes_r.z != 0.));
 }
 
-// Generate step times for a range of moves on the trapq
+// Generate step times for a range of moves on the trapq (caller must
+// hold stepgen lock)
 int32_t
 itersolve_generate_steps(struct stepper_kinematics *sk, struct stepcompress *sc
                          , double flush_time)
