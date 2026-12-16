@@ -239,7 +239,7 @@ struct steppersync {
     // The syncemitters that generate messages on this mcu
     struct list_head se_list;
     // Convert from time to clock
-    struct clock_estimate ce; // protected by stepgen lock
+    struct clock_estimate ce;
     // Storage for list of pending move clocks
     uint64_t *move_clocks;
     int num_move_clocks;
@@ -251,8 +251,10 @@ steppersync_alloc_syncemitter(struct steppersync *ss, char name[16]
                               , int alloc_stepcompress)
 {
     struct syncemitter *se = syncemitter_alloc(name, alloc_stepcompress);
+    stepgen_lock();
     if (se)
         list_add_tail(&se->ss_node, &ss->se_list);
+    stepgen_unlock();
     return se;
 }
 
@@ -261,6 +263,7 @@ void __visible
 steppersync_setup_movequeue(struct steppersync *ss, struct serialqueue *sq
                             , int move_num)
 {
+    stepgen_lock();
     serialqueue_free_commandqueue(ss->cq);
     free(ss->move_clocks);
 
@@ -270,6 +273,7 @@ steppersync_setup_movequeue(struct steppersync *ss, struct serialqueue *sq
     ss->move_clocks = malloc(sizeof(*ss->move_clocks)*move_num);
     memset(ss->move_clocks, 0, sizeof(*ss->move_clocks)*move_num);
     ss->num_move_clocks = move_num;
+    stepgen_unlock();
 }
 
 // Set the conversion rate of 'print_time' to mcu clock
@@ -281,7 +285,6 @@ steppersync_prepare_stepgen(struct steppersync *ss, double clear_history_time
     stepgen_lock();
     clock_fill(&ss->ce, conv_time, conv_clock, mcu_freq);
     uint64_t clear_clock = clock_from_time(&ss->ce, clear_history_time);
-    stepgen_unlock();
     if ((int64_t)clear_clock < 0)
         clear_clock = 0;
     struct syncemitter *se;
@@ -291,6 +294,7 @@ steppersync_prepare_stepgen(struct steppersync *ss, double clear_history_time
         stepcompress_set_time(se->sc, conv_time, conv_clock, mcu_freq);
         stepcompress_history_expire(se->sc, clear_clock);
     }
+    stepgen_unlock();
 }
 
 // Implement a binary heap algorithm to track when the next available

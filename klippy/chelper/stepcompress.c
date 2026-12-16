@@ -293,11 +293,11 @@ stepcompress_set_invert_sdir(struct stepcompress *sc, uint32_t invert_sdir)
     stepgen_unlock();
 }
 
-// Expire the stepcompress history older than the given clock
+// Expire the stepcompress history older than the given clock (caller must
+// hold stepgen_lock)
 void
 stepcompress_history_expire(struct stepcompress *sc, uint64_t end_clock)
 {
-    stepgen_lock();
     while (!list_empty(&sc->history_list)) {
         struct history_steps *hs = list_last_entry(
             &sc->history_list, struct history_steps, node);
@@ -306,7 +306,6 @@ stepcompress_history_expire(struct stepcompress *sc, uint64_t end_clock)
         list_del(&hs->node);
         free(hs);
     }
-    stepgen_unlock();
 }
 
 // Free memory associated with a 'stepcompress' object
@@ -334,14 +333,13 @@ stepcompress_get_step_dir(struct stepcompress *sc)
     return sc->next_step_dir;
 }
 
-// Set the conversion rate of 'print_time' to mcu clock
+// Set the conversion rate of 'print_time' to mcu clock (caller must
+// hold stepgen_lock)
 void
 stepcompress_set_time(struct stepcompress *sc
                       , double conv_time, uint64_t conv_clock, double mcu_freq)
 {
-    stepgen_lock();
     clock_fill(&sc->ce, conv_time, conv_clock, mcu_freq);
-    stepgen_unlock();
 }
 
 // Maximium clock delta between messages in the queue
