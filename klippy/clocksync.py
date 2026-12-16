@@ -71,7 +71,7 @@ class ClockSync:
         return eventtime + .9839
     def _update_rtt(self, rtt):
         # Calculate weight (give lower weight to high latency messages)
-        weight = max(0., min(1., self.raw_rtt_avg / rtt))
+        weight = max(0., min(1., (self.raw_rtt_avg / rtt)**2))
         # Update raw round-trip-time statistics (not weighted)
         diff_raw_rtt = rtt - self.raw_rtt_avg
         self.raw_rtt_avg += DECAY * diff_raw_rtt
