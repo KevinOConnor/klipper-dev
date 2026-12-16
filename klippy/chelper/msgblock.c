@@ -210,14 +210,14 @@ clock_to_time(struct clock_estimate *ce, uint64_t clock)
 uint64_t
 clock_from_time(struct clock_estimate *ce, double time)
 {
-    return (int64_t)((time - ce->conv_time)*ce->est_freq + .5) + ce->conv_clock;
+    return (int64_t)((time - ce->conv_time)*ce->est_freq) + ce->conv_clock;
 }
 
 // Same as clock_from_time(ce, time+offset), but may improve numerical stability
 uint64_t
 clock_from_time_offset(struct clock_estimate *ce, double time, double offset)
 {
-    return ((int64_t)(((time - ce->conv_time) + offset) * ce->est_freq + .5)
+    return ((int64_t)(((time - ce->conv_time) + offset) * ce->est_freq)
             + ce->conv_clock);
 }
 
