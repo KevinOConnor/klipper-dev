@@ -151,7 +151,7 @@ class ClockSync:
         sample_time, clock, freq = self.clock_est
         return ("clocksync state: mcu_freq=%d last_clock=%d"
                 " clock_est=(%.3f %d %.3f)"
-                " rtt_avg=%.6f time_avg=%.3f(%.3f) clock_avg=%.3f(%.3f)"
+                " rtt_weighted=%.6f time_avg=%.3f(%.3f) clock_avg=%.3f(%.3f)"
                 " pred_variance=%.3f" % (
                     self.mcu_freq, self.last_clock, sample_time, clock, freq,
                     self.rtt_avg, self.time_avg, self.time_variance,
