@@ -297,6 +297,7 @@ stepcompress_set_invert_sdir(struct stepcompress *sc, uint32_t invert_sdir)
 void
 stepcompress_history_expire(struct stepcompress *sc, uint64_t end_clock)
 {
+    stepgen_lock();
     while (!list_empty(&sc->history_list)) {
         struct history_steps *hs = list_last_entry(
             &sc->history_list, struct history_steps, node);
@@ -305,6 +306,7 @@ stepcompress_history_expire(struct stepcompress *sc, uint64_t end_clock)
         list_del(&hs->node);
         free(hs);
     }
+    stepgen_unlock();
 }
 
 // Free memory associated with a 'stepcompress' object
@@ -318,12 +320,14 @@ stepcompress_free(struct stepcompress *sc)
     free(sc);
 }
 
+// Return the message oid (caller must hold stepgen lock)
 uint32_t
 stepcompress_get_oid(struct stepcompress *sc)
 {
     return sc->oid;
 }
 
+// Return the last set step direction (caller must hold stepgen lock)
 int
 stepcompress_get_step_dir(struct stepcompress *sc)
 {
@@ -335,7 +339,9 @@ void
 stepcompress_set_time(struct stepcompress *sc
                       , double conv_time, uint64_t conv_clock, double mcu_freq)
 {
+    stepgen_lock();
     clock_fill(&sc->ce, conv_time, conv_clock, mcu_freq);
+    stepgen_unlock();
 }
 
 // Maximium clock delta between messages in the queue
@@ -500,7 +506,7 @@ queue_append(struct stepcompress *sc)
 
 #define SDS_FILTER_TIME .000750
 
-// Add next step time
+// Add next step time (caller must hold stepgen lock)
 int
 stepcompress_append(struct stepcompress *sc, int sdir
                     , double print_time, double step_time)
@@ -529,7 +535,7 @@ stepcompress_append(struct stepcompress *sc, int sdir
     return 0;
 }
 
-// Commit next pending step (ie, do not allow a rollback)
+// Commit next pending step (ie, no rollbacks) (caller must hold stepgen lock)
 int
 stepcompress_commit(struct stepcompress *sc)
 {
@@ -538,7 +544,7 @@ stepcompress_commit(struct stepcompress *sc)
     return 0;
 }
 
-// Flush pending steps
+// Flush pending steps (caller must hold stepgen lock)
 int
 stepcompress_flush(struct stepcompress *sc, uint64_t move_clock)
 {
